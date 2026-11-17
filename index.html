@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE — throwaway. Tickets: .scratch/drakon-editor/issues/06-text-view-syntax-mock-ups.md
+  and .scratch/drakon-editor/issues/10-alignment-text-syntax-mock-ups.md
+  Question: does the Text view syntax (ticket 05 + the amendments proposed on
+  origin/prototype/text-syntax-mockups) parse into a sensible Model (ticket 03 shape)
+  and draw as the DRAKON Diagram the author meant? Ticket 10 extends this prototype with
+  diagramstyle compact and ~group-id~ alignment tags (ticket 04).
+  Variant under test: one jump keyword. goto <branch> = address; goto @label = join (down)
+  or arrow loop (up, decided from the drawing). join and repeat … again are gone; loop stays.
+  Pipeline: text -> DrakonText.parse -> Model -> DrakonText.toDrakonwidget -> vendor/drakonwidget.js
+  Open by double-clicking. No server, no build.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE · Text view → DRAKON Diagram</title>
+<style>
+  :root { --accent: #2f5bd3; --ink: #1d2433; --muted: #6b7385; --line: #e3e6ee; --bad: #b42318; --warn: #946200; --bg: #f7f8fb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--ink); background: var(--bg); }
+  header { padding: 14px 22px 10px; border-bottom: 1px solid var(--line); background: white; }
+  header h1 { margin: 0; font-size: 18px; }
+  header h1 .tag { font-size: 11px; font-weight: 600; letter-spacing: .06em; color: white; background: var(--bad); padding: 2px 7px; border-radius: 4px; vertical-align: middle; margin-right: 8px; }
+  header p { margin: 4px 0 0; color: var(--muted); max-width: 980px; }
+  main { padding: 14px 22px 40px; display: grid; gap: 14px; }
+  .card { background: white; border: 1px solid var(--line); border-radius: 8px; }
+  .card h2 { margin: 0; padding: 10px 14px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); border-bottom: 1px solid var(--line); }
+  .split { display: grid; grid-template-columns: minmax(360px, 42%) 1fr; gap: 14px; height: 62vh; min-height: 420px; }
+  .split .card { display: flex; flex-direction: column; min-height: 0; }
+  .editor { flex: 1; display: flex; min-height: 0; font: 13px/20px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .gutter { padding: 8px 6px 8px 0; width: 42px; text-align: right; color: #a0a7b6; background: #fafbfc; border-right: 1px solid var(--line); overflow: hidden; user-select: none; white-space: pre; }
+  .gutter .err { color: var(--bad); font-weight: 700; }
+  .gutter .warning { color: var(--warn); background: #fff6d6; font-weight: 700; }
+  textarea { flex: 1; border: 0; outline: 0; resize: none; padding: 8px 10px; font: inherit; color: var(--ink); white-space: pre; overflow: auto; tab-size: 2; }
+  .snippets { padding: 8px 10px; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 6px; }
+  .snippets span { color: var(--muted); font-size: 12px; align-self: center; margin-right: 4px; }
+  button { font: inherit; font-size: 12px; padding: 4px 9px; border: 1px solid var(--line); background: white; border-radius: 5px; cursor: pointer; color: var(--ink); }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  #canvas-host { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+  #render-error { position: absolute; left: 12px; right: 12px; top: 12px; padding: 10px 12px; background: #fff4f2; border: 1px solid #f3c1b9; color: var(--bad); border-radius: 6px; display: none; white-space: pre-wrap; font: 13px/1.5 system-ui, sans-serif; }
+  .state { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .pad { padding: 10px 14px; }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; }
+  .facts dt { color: var(--muted); }
+  .facts dd { margin: 0; }
+  .changed { background: #fff6d6; border-radius: 3px; padding: 0 3px; }
+  .diag { list-style: none; margin: 0; padding: 0; }
+  .diag li { padding: 5px 0; border-bottom: 1px dashed var(--line); cursor: pointer; }
+  .diag li:last-child { border-bottom: 0; }
+  .diag .ln { display: inline-block; min-width: 54px; color: var(--bad); font-weight: 600; }
+  .diag li.warning { background: #fff6d6; }
+  .diag .warning .ln { color: var(--warn); }
+  .ok { color: #157f3b; }
+  .diag pre.hint { margin: 6px 0 2px 54px; padding: 6px 10px; background: #f3f6ff; border-left: 3px solid var(--accent); font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+  .tabs { display: flex; gap: 2px; padding: 8px 10px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .tabs button { border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; background: transparent; padding: 6px 11px; }
+  .tabs button.on { background: white; border-color: var(--line); color: var(--accent); margin-bottom: -1px; }
+  pre.json { margin: 0; padding: 10px 14px; max-height: 340px; overflow: auto; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; background: #fbfbfd; }
+  .steps { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
+  .steps button { padding: 6px 12px; }
+  .steps button.on { background: var(--accent); border-color: var(--accent); color: white; }
+  .watch { margin-top: 8px; padding: 8px 12px; border-left: 3px solid var(--accent); background: #f3f6ff; display: none; }
+  .scenario-desc { margin: 4px 0 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="tag">PROTOTYPE</span>Text view → DRAKON Diagram</h1>
+  <p><b>The question:</b> can a process owner write a Diagram as an indented outline (the Text view syntax from ticket 05, plus the
+  amendments proposed in the ticket 06 mock-ups, with one jump keyword: <code>goto Branch</code> switches branch, <code>goto @label</code> joins
+  further down or loops back up) and get exactly the drawing they meant? The <code>drakon</code> wrapper is optional;
+  single-jump outcomes can be written <code>yes goto Branch</code> or <code>no goto @label</code>. Type on the left. The text is turned into the
+  Model (ticket 03 shape) and drawn with drakonwidget on the right. Anything the text cannot express, or expresses wrongly, shows up under
+  <i>Problems</i>. Ticket 10 adds <code>diagramstyle compact</code> and the <code>~group-id~</code> alignment suffix; drakonwidget does not draw
+  them yet, so check the Model tab and the “Diagram style and alignment groups” walkthrough. The “Styling” walkthrough shows
+  <code>classDef</code>, <code>:::name</code> and <code>style @label</code>, which do change the Canvas appearance.</p>
+</header>
+
+<main>
+  <section class="split">
+    <div class="card">
+      <h2>Text view</h2>
+      <div class="editor">
+        <div class="gutter" id="gutter"></div>
+        <textarea id="text" spellcheck="false" autocomplete="off"></textarea>
+      </div>
+      <div class="snippets" id="snippets"><span>Add below the cursor:</span></div>
+    </div>
+    <div class="card">
+      <h2>Canvas view (drawn by drakonwidget, read-only)</h2>
+      <div id="canvas-host"><div id="render-error"></div></div>
+    </div>
+  </section>
+
+  <section class="state">
+    <div class="card">
+      <h2>What the text says</h2>
+      <div class="pad">
+        <dl class="facts" id="facts"></dl>
+      </div>
+      <h2>Problems</h2>
+      <div class="pad"><ul class="diag" id="diags"></ul></div>
+    </div>
+    <div class="card">
+      <div class="tabs" id="data-tabs">
+        <button data-k="model" class="on">Model (ticket 03 shape)</button>
+        <button data-k="dw">drakonwidget items</button>
+      </div>
+      <pre class="json" id="data"></pre>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Guided walkthroughs</h2>
+    <div class="tabs" id="scenario-tabs"></div>
+    <div class="pad" id="scenario"></div>
+  </section>
+</main>
+
+<script src="internal/drakon-text.js"></script>
+
+<script src="vendor/drakonwidget.js"></script>
+
+<!-- ===================================================================
+     The page: a thin shell over DrakonText. Throwaway.
+     =================================================================== -->
+<script>
+(function () {
+  "use strict";
+
+  var SCENARIOS = [
+    {
+      name: "Everything at once",
+      desc: "A realistic silhouette using most Icons: input, duration, a question with an empty yes, select with a shelf and an insertion, a loop, a multi-line action, a note, output and a quoted literal. It mirrors the expense-claim sample from the Model prototype (ticket 03).",
+      steps: [
+        { label: "Load it", note: "Compare the Model on the right with the expense-claim sample from ticket 03: same branches, addresses and loop pairing. The last line is in quotes so it is not read as a question.", text: [
+          "drakon",
+          "  silhouette \"Expense claim\" (claim)",
+          "    branch Check claim",
+          "      input Employee: Expense claim",
+          "      Register the claim [1 day]",
+          "      question Receipt attached?",
+          "        yes",
+          "        no",
+          "          Mark the claim as rejected",
+          "          goto Close",
+          "      select Amount",
+          "        case < €100",
+          "          Approve automatically",
+          "        case €100 – €1000",
+          "          shelf Line manager: Approve the claim",
+          "        case > €1000",
+          "          insert Finance review -> finance-review",
+          "      goto Pay out",
+          "    branch Pay out",
+          "      loop For each expense line",
+          "        Book the line in the ledger",
+          "      Transfer the total\\nto the employee",
+          "      goto Close",
+          "    branch Close",
+          "      note: Always tell the employee, even after a rejection",
+          "      output Employee: Notification e-mail",
+          "      \"question marks are fine in quoted text\""
+        ] }
+      ]
+    },
+    {
+      name: "Primitive and a question",
+      desc: "A one-branch Diagram. Watch how the order of the yes and no blocks decides which exit is drawn downwards.",
+      steps: [
+        { label: "1. Plain steps", note: "A line with no keyword is an action. End is added automatically.", text: [
+          "drakon",
+          "  primitive \"Go out\"",
+          "    Put on clothes",
+          "    Leave the house"
+        ] },
+        { label: "2. Add a question", note: "Only yes is listed and it falls through, so yes is drawn downwards and the empty no exit goes straight to the merge point.", text: [
+          "drakon",
+          "  primitive \"Go out\"",
+          "    Put on clothes",
+          "    question Is it raining?",
+          "      yes",
+          "        Take umbrella\\nTake rubber boots",
+          "    Leave the house"
+        ] },
+        { label: "3. List no first", note: "Now no is listed first, so no is drawn downwards and the umbrella moves to the side. This is how the original drakonwidget example is drawn.", text: [
+          "drakon",
+          "  primitive \"Go out\"",
+          "    Put on clothes",
+          "    question Is it raining?",
+          "      no",
+          "      yes",
+          "        Take umbrella\\nTake rubber boots",
+          "    Leave the house"
+        ] },
+        { label: "4. Duration and insertion", note: "A [..] suffix adds a duration Icon to the left. insert … -> id makes an insertion; the target id is kept in the Model, but drakonwidget cannot show it.", text: [
+          "drakon",
+          "  primitive \"Go out\"",
+          "    Put on clothes [5 min]",
+          "    question Is it raining?",
+          "      no",
+          "      yes",
+          "        Take umbrella\\nTake rubber boots",
+          "    insert Leave the house -> leave-the-house"
+        ] }
+      ]
+    },
+    {
+      name: "Silhouette and goto",
+      desc: "An explicit goto switches branch. Without one, a path continues to the next branch in text order; the last branch ends in End.",
+      steps: [
+        { label: "1. The ticket 05 example", note: "Three branches. The empty case C falls through to goto Afsluiten.", text: [
+          "drakon",
+          "  silhouette \"Claim afhandeling\" (claim)",
+          "    branch Controle",
+          "      question Is een vraag?",
+          "        yes",
+          "          goto Keuze",
+          "        no",
+          "          goto Afsluiten",
+          "    branch Keuze",
+          "      select Welke van de drie",
+          "        case A",
+          "          Doe A",
+          "        case B",
+          "          Doe B",
+          "        case C",
+          "      goto Afsluiten",
+          "    branch Afsluiten",
+          "      Meld het resultaat\\nper e-mail"
+        ] },
+        { label: "2. Default next branch", note: "Without goto Afsluiten, every case in Keuze continues to the next branch, Afsluiten. Same meaning as step 1.", text: [
+          "drakon",
+          "  silhouette \"Claim afhandeling\" (claim)",
+          "    branch Controle",
+          "      question Is een vraag?",
+          "        yes",
+          "          goto Keuze",
+          "        no",
+          "          goto Afsluiten",
+          "    branch Keuze",
+          "      select Welke van de drie",
+          "        case A",
+          "          Doe A",
+          "        case B",
+          "          Doe B",
+          "        case C",
+          "    branch Afsluiten",
+          "      Meld het resultaat\\nper e-mail"
+        ] },
+        { label: "3. Typo in a branch name", note: "goto Afsluit points nowhere.", text: [
+          "drakon",
+          "  silhouette \"Claim afhandeling\" (claim)",
+          "    branch Controle",
+          "      question Is een vraag?",
+          "        yes",
+          "          goto Keuze",
+          "        no",
+          "          goto Afsluit",
+          "    branch Keuze",
+          "      Doe iets",
+          "      goto Afsluiten",
+          "    branch Afsluiten",
+          "      Meld het resultaat"
+        ] },
+        { label: "4. Unreachable branch", note: "A explicitly skips B. B and C default to the next branch. Only B gets an amber warning; click it to select branch B. All four branches stay visible.", text: [
+          "drakon",
+          "  silhouette \"Example default next branch\" (claim)",
+          "    branch A",
+          "      question to C?",
+          "        yes",
+          "          goto C",
+          "        no",
+          "          goto D",
+          "    branch B",
+          "    branch C",
+          "    branch D",
+          "      action"
+        ] },
+        { label: "5. Concise syntax", note: "Same Model and drawing as step 4: omit the drakon wrapper and put single-jump outcomes on one line. B's warning now points to line 6.", text: [
+          "silhouette \"Example default next branch\" (claim)",
+          "  branch A",
+          "    question to C?",
+          "      yes goto C",
+          "      no goto D",
+          "  branch B",
+          "  branch C",
+          "  branch D",
+          "    action"
+        ] }
+      ]
+    },
+    {
+      name: "goto @label: join",
+      desc: "goto @name jumps to the line marked @name in the same branch. When that line is further down in the drawing, the paths merge there (a shared join).",
+      steps: [
+        { label: "1. The addendum example", note: "Order afwijzen appears once, reached from two places. The Model has no label: the exit just points at that Icon.", text: [
+          "drakon",
+          "  primitive \"Order intake\"",
+          "    question Klant bekend?",
+          "      yes",
+          "        question Krediet ok?",
+          "          yes",
+          "            Order bevestigen",
+          "          no",
+          "            goto @afwijzen",
+          "      no",
+          "        @afwijzen",
+          "        Order afwijzen",
+          "    Order archiveren"
+        ] },
+        { label: "2. Label on an earlier line", note: "The label sits on an earlier line, yet the drawing still goes down, so this is a join, not a loop. Up or down is decided by the drawing, not by line order. Taken from getEarRole in dtsrc.", text: [
+          "drakon",
+          "  primitive getEarRole (ears)",
+          "    select ears.selected",
+          "      case \"up\"",
+          "        @vertical",
+          "        return \"vertical\"",
+          "      case \"down\"",
+          "        goto @vertical",
+          "      case",
+          "        return \"horizontal\""
+        ] },
+        { label: "3. Branch or label?", note: "goto Afsluiten goes to a branch; goto @afsluiten goes to a label. The @ keeps them apart even when the names match.", text: [
+          "drakon",
+          "  silhouette \"Order intake\"",
+          "    branch Controle",
+          "      question Klant bekend?",
+          "        yes",
+          "          question Krediet ok?",
+          "            yes",
+          "            no",
+          "              goto @afsluiten",
+          "          Order bevestigen",
+          "        no",
+          "          Klant registreren",
+          "          goto Afsluiten",
+          "      @afsluiten",
+          "      Controle afsluiten",
+          "      goto Afsluiten",
+          "    branch Afsluiten",
+          "      Order archiveren"
+        ] }
+      ]
+    },
+    {
+      name: "goto @label: loop",
+      desc: "loop draws a FOR-style loop. Any other loop is a goto @name back up: drawn as DRAKON's arrow loop. It must end the side exit of a question, which is also the loop's way out.",
+      steps: [
+        { label: "1. loop block", note: "The loop end is placed where the indentation stops.", text: [
+          "drakon",
+          "  primitive \"Pay out claim\" (claim)",
+          "    loop For each expense line",
+          "      Book the line in the ledger",
+          "    Transfer the total to the employee"
+        ] },
+        { label: "2. goto @label back up", note: "no is listed second, so it is drawn to the side, and goto @call becomes the arrow loop back to Call the customer.", text: [
+          "drakon",
+          "  primitive \"Reach the customer\"",
+          "    @call",
+          "    Call the customer",
+          "    question Did they answer?",
+          "      yes",
+          "      no",
+          "        Wait one hour [1 h]",
+          "        goto @call",
+          "    Discuss the claim"
+        ] },
+        { label: "3. Guard form", note: "Only the no block is listed and it ends in goto, so the guard shorthand puts it on the side and yes carries on downwards. Same drawing as step 2.", text: [
+          "drakon",
+          "  primitive \"Reach the customer\"",
+          "    @call",
+          "    Call the customer",
+          "    question Did they answer?",
+          "      no",
+          "        Wait one hour [1 h]",
+          "        goto @call",
+          "    Discuss the claim"
+        ] },
+        { label: "4. Loop drawn down", note: "Listing no first would draw the loop-back downwards, which DRAKON cannot draw. The text says so.", text: [
+          "drakon",
+          "  primitive \"Reach the customer\"",
+          "    @call",
+          "    Call the customer",
+          "    question Did they answer?",
+          "      no",
+          "        Wait one hour [1 h]",
+          "        goto @call",
+          "      yes",
+          "    Discuss the claim"
+        ] },
+        { label: "5. Loop with no way out", note: "A goto back up on the main line loops forever. The Problem explains why and shows the lines to write instead; paste them over line 6 and the loop draws.", text: [
+          "drakon",
+          "  primitive \"Reach the customer\"",
+          "    @call",
+          "    Call the customer",
+          "    Wait one hour",
+          "    goto @call"
+        ] }
+      ]
+    },
+    {
+      name: "Guard chain",
+      desc: "hitBox from dtsrc: four checks that share one failure. Written in full it nests four levels; the proposed guard shorthand keeps it flat. Both should draw the same Diagram.",
+      steps: [
+        { label: "1. Full form", note: "Four levels of nesting for what DRAKON draws as a straight line.", text: [
+          "drakon",
+          "  primitive hitBox (box\\nx\\ny)",
+          "    question x >= box.left",
+          "      yes",
+          "        question y >= box.top",
+          "          yes",
+          "            question x <= box.left + box.width",
+          "              yes",
+          "                question y <= box.top + box.height",
+          "                  yes",
+          "                    return true",
+          "                  no",
+          "                    goto @false",
+          "              no",
+          "                goto @false",
+          "          no",
+          "            goto @false",
+          "      no",
+          "        @false",
+          "        return false"
+        ] },
+        { label: "2. Guard shorthand", note: "Each lone no block ends in goto @false, so it goes to the side and the next line continues downwards. Compare the drawing and the Model with step 1.", text: [
+          "drakon",
+          "  primitive hitBox (box\\nx\\ny)",
+          "    question x >= box.left",
+          "      no",
+          "        goto @false",
+          "    question y >= box.top",
+          "      no",
+          "        goto @false",
+          "    question x <= box.left + box.width",
+          "      no",
+          "        goto @false",
+          "    question y <= box.top + box.height",
+          "      yes",
+          "        return true",
+          "      no",
+          "        @false",
+          "        return false"
+        ] }
+      ]
+    },
+    {
+      name: "State machine",
+      desc: "debounce from dtsrc: every path ends in goto, so there is no End (proposed clarification 4).",
+      steps: [
+        { label: "1. No End", note: "No End Icon in the Model. Does drakonwidget cope?", text: [
+          "drakon",
+          "  silhouette debounce (action\\ndelay)",
+          "    branch Idle",
+          "      input onInput(msg)",
+          "      goto Waiting",
+          "    branch Waiting",
+          "      tobj = setTimeout(me.onTimeout, delay)",
+          "      select receive",
+          "        case onInput(msg)",
+          "          clearTimeout(tobj)",
+          "          goto Waiting",
+          "        case onTimeout()",
+          "          action(msg)",
+          "          goto Idle"
+        ] }
+      ]
+    },
+    {
+      name: "Mistakes",
+      desc: "Text that should not turn into a Diagram silently. Each step makes one mistake.",
+      steps: [
+        { label: "1. Bad indentation", note: "Three spaces instead of two, and a line indented too deep.", text: [
+          "drakon",
+          "  primitive Mistakes",
+          "     Odd indentation",
+          "    Fine",
+          "        Too deep"
+        ] },
+        { label: "2. Empty middle case", note: "Only the rightmost case may be empty.", text: [
+          "drakon",
+          "  primitive Mistakes",
+          "    select Which?",
+          "      case A",
+          "      case B",
+          "        Do B"
+        ] },
+        { label: "3. Unreachable line", note: "Nothing can reach a line after a goto.", text: [
+          "drakon",
+          "  silhouette Mistakes",
+          "    branch One",
+          "      goto Two",
+          "      Never happens",
+          "    branch Two",
+          "      Done"
+        ] },
+        { label: "4. Labels", note: "A label used twice, and a goto to a missing label.", text: [
+          "drakon",
+          "  primitive Mistakes",
+          "    question Ok?",
+          "      yes",
+          "        @x",
+          "        Do A",
+          "      no",
+          "        goto @y",
+          "    @x",
+          "    Do B"
+        ] },
+        { label: "5. Label in another branch", note: "goto @name stays within one branch. To switch branch, goto the branch itself.", text: [
+          "drakon",
+          "  silhouette Mistakes",
+          "    branch One",
+          "      goto @done",
+          "    branch Two",
+          "      @done",
+          "      Done"
+        ] },
+        { label: "6. Old keywords", note: "join, repeat and again are gone. They are flagged instead of being read silently as actions.", text: [
+          "drakon",
+          "  primitive Mistakes",
+          "    repeat",
+          "    Try it",
+          "    join done",
+          "    @done",
+          "    Done"
+        ] }
+      ]
+    },
+    {
+      name: "Diagram style and alignment groups",
+      desc: "Ticket 10: diagramstyle compact is a header-level setting, and a trailing ~group-id~ tags an Icon into an alignment group. A group used on one branch is inert; on two or more branches it is active, and active groups must agree on order.",
+      steps: [
+        { label: "1. diagramstyle compact", note: "A direct child of the header, independent of branch order. Check the Model tab: layout.compact is true. drakonwidget still draws the regular columns; packing them is the automatic layout algorithm, not designed yet.", text: [
+          "drakon",
+          "  silhouette \"Three approvers\" (claim)",
+          "    diagramstyle compact",
+          "    branch Approver A",
+          "      Approve the claim",
+          "    branch Approver B",
+          "      Approve the claim",
+          "    branch Approver C",
+          "      Approve the claim"
+        ] },
+        { label: "2. Two branches, one aligned step", note: "Both Icons carry ~review~, in either order with their [duration] suffix. Check the Model tab: layout.alignments has one active group spanning both branches.", text: [
+          "drakon",
+          "  silhouette \"Expense claim\" (claim)",
+          "    branch Employee",
+          "      Submit the claim",
+          "      Wait for approval ~review~ [1 day]",
+          "      Receive the decision",
+          "    branch Manager",
+          "      Review the claim [2 days] ~review~",
+          "      Decide"
+        ] },
+        { label: "3. Inert group (one member)", note: "~step-1~ is used once, so the group is inert: it changes nothing yet, but it is kept in layout.alignments (ticket 04).", text: [
+          "drakon",
+          "  silhouette \"Expense claim\" (claim)",
+          "    branch Employee",
+          "      Submit the claim ~step-1~",
+          "      Wait for approval",
+          "    branch Manager",
+          "      Review the claim"
+        ] },
+        { label: "4. Group becomes active", note: "Adding ~step-1~ to a second branch makes the group active. Compare the Model tab with the previous step: the same group id now spans two branches.", text: [
+          "drakon",
+          "  silhouette \"Expense claim\" (claim)",
+          "    branch Employee",
+          "      Submit the claim ~step-1~",
+          "      Wait for approval",
+          "    branch Manager",
+          "      Review the claim ~step-1~"
+        ] },
+        { label: "5. Cycle reported", note: "Branch One has ~intake~ before ~review~; branch Two reverses the order. Both groups span two branches, so they are active, and the disagreement is a Problem naming both groups and both branches.", text: [
+          "drakon",
+          "  silhouette \"Conflicting order\" (claim)",
+          "    branch One",
+          "      Open the case ~intake~",
+          "      Escalate ~review~",
+          "    branch Two",
+          "      Review first ~review~",
+          "      Open after ~intake~",
+          "    branch Three",
+          "      Done"
+        ] }
+      ]
+    },
+    {
+      name: "Styling",
+      desc: "Mermaid-inspired styling: define reusable classes with classDef, attach them with :::name, and override one Icon with style @label. Supported properties: fill, stroke, stroke-width and color. Definitions and overrides go directly under the Diagram header, before or after the flow.",
+      steps: [
+        { label: "1. Named classes", note: "The question is amber and the rejection is red. Unmarked Icons keep the widget theme. Styling a question does not colour the steps nested under it.", text: [
+          "primitive \"Review claim\" (claim)",
+          "  classDef warning fill:#fff3cd,stroke:#b7791f,stroke-width:2px",
+          "  classDef rejected fill:#fee2e2,stroke:#b91c1c,color:#7f1d1d",
+          "  Register claim",
+          "  question Receipt attached? :::warning",
+          "    yes",
+          "      Approve claim",
+          "    no",
+          "      Reject claim :::rejected",
+          "  Notify employee"
+        ] },
+        { label: "2. Diagram defaults", note: "default gives every emitted Icon a pale blue fill and blue border, including End. warning overrides only its fill and border, keeping the default text colour. The Diagram title retains its theme.", text: [
+          "primitive \"Review claim\" (claim)",
+          "  classDef default fill:#eff6ff,stroke:#2563eb,color:#1e3a8a",
+          "  classDef warning fill:#fff3cd,stroke:#b7791f",
+          "  Register claim",
+          "  question Receipt attached? :::warning",
+          "    yes",
+          "      Approve claim",
+          "    no",
+          "      Request the receipt",
+          "  Notify employee"
+        ] },
+        { label: "3. Layered classes", note: "Classes apply left to right: emphasis replaces warning's border with a thick blue one, while its amber fill stays. Reversing the suffixes makes the border brown again. Definitions below the flow work just like definitions above it.", text: [
+          "primitive \"Style precedence\"",
+          "  Warning only :::warning",
+          "  Warning then emphasis :::warning:::emphasis",
+          "  Emphasis then warning :::emphasis:::warning",
+          "  classDef emphasis stroke:#2563eb,stroke-width:3px,color:#1e3a8a",
+          "  classDef warning fill:#fff3cd,stroke:#b7791f,stroke-width:1px"
+        ] },
+        { label: "4. One Icon override", note: "Both steps use warning, but style @review gives only the labelled step a thick red border and red text. Overrides win over classes. The label need not be a jump target; definitions and references stay separate in the Model tab.", text: [
+          "primitive \"Escalate review\"",
+          "  classDef warning fill:#fff3cd,stroke:#b7791f,color:#78350f",
+          "  style @review stroke:#b91c1c,stroke-width:3px,color:#b91c1c",
+          "  Check the receipt :::warning",
+          "  @review",
+          "  Review the exception :::warning",
+          "  Notify employee"
+        ] },
+        { label: "5. Other suffixes and literals", note: "Class, duration and alignment suffixes can appear in any order. The two review Icons are amber; their duration Icons do not inherit warning. Alignment is stored but not drawn yet. The quoted :::warning text remains literal, and the green class outside its quotes still applies.", text: [
+          "silhouette \"Review hand-over\"",
+          "  classDef warning fill:#fff3cd,stroke:#b7791f",
+          "  classDef approved fill:#dcfce7,stroke:#15803d,color:#14532d",
+          "  branch Employee",
+          "    Submit claim",
+          "    Wait for review :::warning [1 day] ~review~",
+          "  branch Manager",
+          "    Review claim ~review~ [2 days] :::warning",
+          "    \"Keep :::warning as literal text\" :::approved"
+        ] }
+      ]
+    }
+  ];
+
+  var SNIPPETS = [
+    ["Action", ["New step"]],
+    ["Question", ["question Is it OK?", "  yes", "    Do this", "  no", "    Do that"]],
+    ["Select", ["select Which one?", "  case A", "    Do A", "  case B", "    Do B", "  case"]],
+    ["Loop", ["loop For each item", "  Handle the item"]],
+    ["Loop back", ["@try", "Try it", "question Did it work?", "  yes", "  no", "    goto @try"]],
+    ["Branch", ["branch New branch", "  First step"]],
+    ["goto branch", ["goto <branch>"]],
+    ["@label", ["@label"]],
+    ["goto @label", ["goto @label"]],
+    ["Shelf", ["shelf Who: What to do"]],
+    ["Input", ["input Who: What arrives"]],
+    ["Output", ["output What leaves"]],
+    ["Insert", ["insert Other process -> other-process"]],
+    ["Note", ["note: Why this matters"]],
+    ["[duration]", { suffix: " [2 days]" }],
+    ["~group~", { suffix: " ~step-1~" }],
+    ["diagramstyle compact", ["diagramstyle compact"]]
+  ];
+  var OPENS_BLOCK = /^(drakon|primitive|silhouette|branch|question|select|case|loop|yes|no)\b/i;
+
+  var textEl = document.getElementById("text");
+  var gutter = document.getElementById("gutter");
+  var host = document.getElementById("canvas-host");
+  var errBox = document.getElementById("render-error");
+  var factsEl = document.getElementById("facts");
+  var diagsEl = document.getElementById("diags");
+  var dataEl = document.getElementById("data");
+  var dataView = "model";
+  var last = { parsed: null, dw: null, facts: {} };
+  var drakon = createDrakonWidget();
+  var widgetEl = null;
+  var timer = null;
+
+  function noop() {}
+  function config() {
+    return {
+      startEditContent: noop, startEditSecondary: noop, startEditLink: noop, showContextMenu: noop,
+      canSelect: true, canvasIcons: false, textFormat: "plain", drawZones: false, maxWidth: 260,
+      theme: { background: "#f4f6fb", iconBack: "white", iconBorder: "#55607a", lines: "#55607a", shadowColor: "rgba(0,0,40,0.08)" }
+    };
+  }
+
+  function mountWidget() {
+    if (widgetEl) widgetEl.remove();
+    var r = host.getBoundingClientRect();
+    widgetEl = drakon.render(Math.max(200, r.width), Math.max(200, r.height), config());
+    host.insertBefore(widgetEl, errBox);
+  }
+
+  function showError(msg) {
+    errBox.style.display = msg ? "block" : "none";
+    errBox.title = msg || "";
+    if (!msg) { errBox.textContent = ""; return; }
+    mountWidget(); // drop whatever drakonwidget half-drew
+    var errors = last.parsed ? last.parsed.diagnostics.filter(function (d) { return d.severity !== "warning"; }) : [];
+    var d = errors[0];
+    if (!d) { errBox.textContent = "drakonwidget could not draw this Model: " + msg; return; }
+    errBox.textContent = "This can’t be drawn yet. Line " + Math.floor(d.line) + ": " + d.message +
+      (d.hint ? "\n\n" + d.hint.map(function (l) { return l.replace(/^ +/, function (s) { return s.slice(Math.min(s.length, d.hint[0].match(/^ */)[0].length)); }); }).join("\n") : "") +
+      (errors.length > 1 ? "\n\n(" + (errors.length - 1) + " more errors under Problems.)" : "");
+  }
+
+  function update() {
+    var text = textEl.value;
+    var parsed;
+    try { parsed = DrakonText.parse(text); }
+    catch (e) { parsed = { model: null, diagnostics: [{ line: 0, message: "Parser crashed: " + e.message }], info: {} }; }
+    last.parsed = parsed;
+    last.dw = parsed.model ? DrakonText.toDrakonwidget(parsed.model) : null;
+    renderGutter(text, parsed.diagnostics);
+    renderFacts(parsed);
+    renderDiags(parsed.diagnostics);
+    renderData();
+    if (last.dw) {
+      showError("");
+      try {
+        var p = drakon.setDiagram("prototype", JSON.parse(JSON.stringify(last.dw)), { stop: noop, pushEdit: noop }, false);
+        if (p && p.catch) p.catch(function (e) { showError(e && e.message || String(e)); });
+      } catch (e) { showError(e && e.message || String(e)); }
+    }
+  }
+
+  function renderGutter(text, diags) {
+    var bad = {};
+    diags.forEach(function (d) {
+      var line = Math.floor(d.line);
+      if (bad[line] !== "err") bad[line] = d.severity === "warning" ? "warning" : "err";
+    });
+    var n = text.split("\n").length, out = [];
+    for (var i = 1; i <= n; i++) out.push(bad[i] ? "<span class=" + bad[i] + ">" + i + "</span>" : String(i));
+    gutter.innerHTML = out.join("\n");
+    gutter.scrollTop = textEl.scrollTop;
+  }
+
+  function renderFacts(parsed) {
+    var m = parsed.model, f = {};
+    if (m) {
+      var counts = {};
+      Object.keys(m.icons).forEach(function (id) { var t = m.icons[id].type; counts[t] = (counts[t] || 0) + 1; });
+      f["Diagram"] = (parsed.info.kind === "primitive" ? "Primitive" : "Silhouette") + " “" + m.name + "”";
+      f["Parameters"] = m.params ? m.params.replace(/\n/g, ", ") : "none";
+      f["Branches"] = m.branches.map(function (b) { return b.name || "(single branch)"; }).join(" → ") || "none";
+      f["Icons"] = Object.keys(counts).sort().map(function (t) { return counts[t] + " " + t; }).join(", ") || "none";
+      f["goto @label"] = (parsed.info.joins || 0) + " join(s) down, " + (parsed.info.loops || 0) + " arrow loop(s) up";
+      f["End"] = parsed.info.hasEnd ? "yes, the last branch reaches End" : "no, no path reaches the bottom";
+      f["Diagram style"] = parsed.info.compact ? "compact" : "regular (default)";
+      f["Alignment groups"] = parsed.info.alignments ? parsed.info.alignments + " group(s), " + parsed.info.activeAlignments + " active" : "none";
+    } else {
+      f["Diagram"] = "nothing yet, see Problems";
+    }
+    factsEl.innerHTML = "";
+    Object.keys(f).forEach(function (k) {
+      var dt = document.createElement("dt"), dd = document.createElement("dd"), span = document.createElement("span");
+      dt.textContent = k; span.textContent = f[k];
+      if (last.facts[k] !== undefined && last.facts[k] !== f[k]) span.className = "changed";
+      dd.appendChild(span); factsEl.appendChild(dt); factsEl.appendChild(dd);
+    });
+    last.facts = f;
+  }
+
+  function renderDiags(diags) {
+    diagsEl.innerHTML = "";
+    if (!diags.length) { diagsEl.innerHTML = "<li class=ok>No problems. The text is a valid Diagram.</li>"; return; }
+    diags.forEach(function (d) {
+      var li = document.createElement("li"), ln = document.createElement("span");
+      if (d.severity === "warning") li.className = "warning";
+      ln.className = "ln"; ln.textContent = d.line ? "Line " + Math.floor(d.line) : "";
+      li.appendChild(ln); li.appendChild(document.createTextNode((d.severity === "warning" ? "Warning: " : "") + d.message));
+      if (d.hint) { var pre = document.createElement("pre"); pre.className = "hint"; pre.textContent = d.hint.join("\n"); li.appendChild(pre); }
+      li.onclick = function () { goToLine(Math.floor(d.line)); };
+      diagsEl.appendChild(li);
+    });
+  }
+
+  function renderData() {
+    var v = dataView === "model" ? (last.parsed && last.parsed.model) : last.dw;
+    dataEl.textContent = v ? JSON.stringify(v, null, 2) : "(nothing)";
+  }
+
+  function goToLine(n) {
+    var lines = textEl.value.split("\n"), start = 0;
+    for (var i = 0; i < n - 1 && i < lines.length; i++) start += lines[i].length + 1;
+    textEl.focus();
+    textEl.setSelectionRange(start, start + (lines[n - 1] || "").length);
+    textEl.scrollTop = Math.max(0, (n - 4) * 20);
+  }
+
+  function schedule() { clearTimeout(timer); timer = setTimeout(update, 200); }
+
+  function setText(lines) { textEl.value = lines.join("\n"); update(); }
+
+  function insertSnippet(lines) {
+    var v = textEl.value, pos = textEl.selectionStart;
+    var lineStart = v.lastIndexOf("\n", pos - 1) + 1;
+    var lineEnd = v.indexOf("\n", pos); if (lineEnd < 0) lineEnd = v.length;
+    var cur = v.slice(lineStart, lineEnd);
+    if (lines && lines.suffix) { // a trailing suffix on the current line, e.g. [duration] or ~group~
+      textEl.value = v.slice(0, lineEnd) + lines.suffix + v.slice(lineEnd);
+      update(); return;
+    }
+    var indent = /^ */.exec(cur)[0];
+    if (OPENS_BLOCK.test(cur.trim())) indent += "  ";
+    var add = lines.map(function (l) { return indent + l; }).join("\n");
+    textEl.value = v.slice(0, lineEnd) + "\n" + add + v.slice(lineEnd);
+    var sel = lineEnd + 1 + indent.length;
+    textEl.focus(); textEl.setSelectionRange(sel, sel + lines[0].length);
+    update();
+  }
+
+  // Free play
+  var snip = document.getElementById("snippets");
+  SNIPPETS.forEach(function (s) {
+    var b = document.createElement("button");
+    b.textContent = s[0];
+    b.onclick = function () { insertSnippet(s[1]); };
+    snip.appendChild(b);
+  });
+
+  // Walkthroughs
+  var tabsEl = document.getElementById("scenario-tabs"), scenEl = document.getElementById("scenario");
+  function openScenario(i, k) {
+    Array.prototype.forEach.call(tabsEl.children, function (b, j) { b.className = i === j ? "on" : ""; });
+    var s = SCENARIOS[i];
+    scenEl.innerHTML = "";
+    var p = document.createElement("p"); p.className = "scenario-desc"; p.textContent = s.desc; scenEl.appendChild(p);
+    var steps = document.createElement("div"); steps.className = "steps"; scenEl.appendChild(steps);
+    var watch = document.createElement("div"); watch.className = "watch"; scenEl.appendChild(watch);
+    s.steps.forEach(function (st, k) {
+      var b = document.createElement("button");
+      b.textContent = st.label;
+      b.onclick = function () {
+        Array.prototype.forEach.call(steps.children, function (x, j) { x.className = j === k ? "on" : ""; });
+        watch.style.display = "block";
+        watch.textContent = "Watch for: " + st.note;
+        setText(st.text);
+        history.replaceState(null, "", "#s=" + i + "&k=" + k);
+      };
+      steps.appendChild(b);
+    });
+    (steps.children[k || 0] || steps.children[0]).click();
+  }
+  SCENARIOS.forEach(function (s, i) {
+    var b = document.createElement("button");
+    b.textContent = s.name;
+    b.onclick = function () { openScenario(i); };
+    tabsEl.appendChild(b);
+  });
+
+  document.getElementById("data-tabs").onclick = function (e) {
+    if (!e.target.dataset.k) return;
+    dataView = e.target.dataset.k;
+    Array.prototype.forEach.call(this.children, function (b) { b.className = b.dataset.k === dataView ? "on" : ""; });
+    renderData();
+  };
+
+  textEl.addEventListener("input", schedule);
+  textEl.addEventListener("scroll", function () { gutter.scrollTop = textEl.scrollTop; });
+  textEl.addEventListener("keydown", function (e) {
+    if (e.key === "Tab") { // two spaces, never a tab
+      e.preventDefault();
+      var s = textEl.selectionStart;
+      textEl.value = textEl.value.slice(0, s) + "  " + textEl.value.slice(textEl.selectionEnd);
+      textEl.setSelectionRange(s + 2, s + 2); schedule();
+    }
+  });
+  window.addEventListener("resize", function () { mountWidget(); update(); });
+
+  mountWidget();
+  var h = /s=(\d+)&k=(\d+)/.exec(location.hash);
+  openScenario(h ? Math.min(+h[1], SCENARIOS.length - 1) : 0, h ? +h[2] : 0);
+})();
+</script>
+</body>
+</html>

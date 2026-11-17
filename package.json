@@ -1,0 +1,12 @@
+{
+  "name": "drakon-text",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DRAKON Text view: text-to-Model parser and live editor prototype",
+  "main": "internal/drakon-text.js",
+  "scripts": {
+    "test": "node --test text-view.test.cjs styling.test.cjs",
+    "test:all": "node --test text-view.test.cjs styling.test.cjs browser.test.cjs"
+  },
+  "license": "Unlicense"
+}
