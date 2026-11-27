@@ -1,12 +1,50 @@
 {
   "name": "drakon-text",
   "version": "0.1.0",
-  "private": true,
-  "description": "DRAKON Text view: text-to-Model parser and live editor prototype",
-  "main": "internal/drakon-text.js",
+  "description": "Parse an indented text outline into a DRAKON Diagram Model, with line-specific diagnostics and drakonwidget conversion",
+  "keywords": [
+    "drakon",
+    "diagram",
+    "flowchart",
+    "parser",
+    "dsl",
+    "drakonwidget"
+  ],
+  "license": "Unlicense",
+  "author": "tixel",
+  "main": "./src/drakon-text.js",
+  "types": "./src/drakon-text.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./src/drakon-text.d.mts",
+        "default": "./src/drakon-text.mjs"
+      },
+      "require": {
+        "types": "./src/drakon-text.d.ts",
+        "default": "./src/drakon-text.js"
+      },
+      "default": "./src/drakon-text.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "unpkg": "./src/drakon-text.js",
+  "jsdelivr": "./src/drakon-text.js",
+  "files": [
+    "src"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "test": "node --test text-view.test.cjs styling.test.cjs",
-    "test:all": "node --test text-view.test.cjs styling.test.cjs browser.test.cjs"
+    "test:all": "node --test text-view.test.cjs styling.test.cjs browser.test.cjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "pack:check": "npm pack --dry-run",
+    "prepublishOnly": "npm run typecheck && npm test"
   },
-  "license": "Unlicense"
+  "devDependencies": {
+    "typescript": "^5.9.3"
+  }
 }

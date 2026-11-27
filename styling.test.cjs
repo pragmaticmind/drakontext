@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { test } = require("node:test");
-const DrakonText = require("./internal/drakon-text.js");
+const DrakonText = require("./src/drakon-text.js");
 const { parse, toDrakonwidget } = DrakonText;
 
 function firstIcon(model) {
@@ -262,7 +262,7 @@ test("unsupported attachment points and invalid class names produce Problems", (
 
 test("browser and CommonJS styling behavior match without a DOM", () => {
   const context = vm.createContext({});
-  vm.runInContext(fs.readFileSync(path.join(__dirname, "internal", "drakon-text.js"), "utf8"), context);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "src", "drakon-text.js"), "utf8"), context);
   const browser = context.DrakonText.parse(styled);
   const node = parse(styled);
   assert.deepEqual(JSON.parse(JSON.stringify(browser)), node);

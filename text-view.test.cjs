@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const { test } = require("node:test");
-const DrakonText = require("./internal/drakon-text.js");
+const DrakonText = require("./src/drakon-text.js");
 
 const html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
 const parse = DrakonText.parse;
@@ -20,14 +20,14 @@ const example = `drakon
     branch D
       action`;
 
-test("the internal module exposes only the parser and conversion helper without leaking globals", () => {
+test("the module exposes only the parser and conversion helper without leaking globals", () => {
   assert.deepEqual(Object.keys(DrakonText).sort(), ["parse", "toDrakonwidget"]);
   assert.equal(Object.hasOwn(globalThis, "DrakonText"), false);
 });
 
 test("the browser script works without a DOM and matches the CommonJS module", () => {
   const context = vm.createContext({});
-  const source = fs.readFileSync(path.join(__dirname, "internal", "drakon-text.js"), "utf8");
+  const source = fs.readFileSync(path.join(__dirname, "src", "drakon-text.js"), "utf8");
   vm.runInContext(source, context);
   const browserResult = context.DrakonText.parse(example);
   const nodeResult = parse(example);

@@ -2,7 +2,7 @@
 
 Text → Model parser for DRAKON Diagrams, plus the live Text view editor prototype. Extracted from `prototypes/text-view-editor/` and `prototypes/text-syntax/` on the `prototype/text-view-syntax` branch of [drakonwidget](https://github.com/pragmaticmind/drakonwidget).
 
-- `internal/drakon-text.js`: pure parser, diagnostics and Model → drakonwidget conversion.
+- `src/drakon-text.js`: pure parser, diagnostics and Model → drakonwidget conversion.
 - `index.html`: the live editor prototype.
 - `vendor/drakonwidget.js`: vendored copy of drakonwidget's `libs/drakonwidget.js` (Unlicense, see `vendor/drakonwidget.LICENSE`), used only to draw the Canvas.
 - `examples/syntax/`: hand-converted real Diagrams used to test the syntax (ticket 06). Their `dtsrc/` sources live in drakonwidget.
@@ -19,7 +19,7 @@ To open a walkthrough step directly, add `#s=<tab>&k=<step>` to the URL. For exa
 
 ## How it works
 
-1. **Text → Model.** `DrakonText.parse` turns the text into a Model in the ticket 03 shape and collects diagnostics. It lives in `internal/drakon-text.js`, which is pure: no DOM access.
+1. **Text → Model.** `DrakonText.parse` turns the text into a Model in the ticket 03 shape and collects diagnostics. It lives in `src/drakon-text.js`, which is pure: no DOM access.
 2. **Model → drakonwidget.** `DrakonText.toDrakonwidget` converts the Model into drakonwidget items.
 3. **Draw.** `vendor/drakonwidget.js` draws the result, read-only.
 
@@ -31,11 +31,11 @@ The page is a thin shell over the module:
 - the Model and drakonwidget JSON
 - the guided walkthroughs
 
-### Internal module
+### Module
 
-`internal/drakon-text.js` contains the existing parser, diagnostics, graph helpers and Model → drakonwidget conversion. It has no DOM or renderer dependencies and is not a published package.
+`src/drakon-text.js` contains the parser, diagnostics, graph helpers and Model → drakonwidget conversion. It has no DOM or renderer dependencies. `src/drakon-text.mjs` is the ESM entry point; `src/drakon-text.d.ts` and `src/drakon-text.d.mts` are the TypeScript declarations (checked by `npm run typecheck`).
 
-The page loads it as a classic script, exposing `DrakonText` without requiring a server or build. Node consumers use `require("./internal/drakon-text.js")`, which returns the same two operations: `parse(text)` and `toDrakonwidget(model)`. Both return data; neither draws or updates the editor. Syntax and Model behavior are unchanged by the extraction.
+The page loads it as a classic script, exposing `DrakonText` without requiring a server or build. Node consumers use `require("drakon-text")`, which returns the same two operations: `parse(text)` and `toDrakonwidget(model)`. Both return data; neither draws or updates the editor. Syntax and Model behavior are unchanged by the extraction.
 
 ## Syntax tested
 
@@ -116,7 +116,7 @@ The Model retains `styleDefs` on the Diagram, `styleClasses` on Icons, and indiv
 
 Run `npm test` (or `node --test text-view.test.cjs styling.test.cjs`) from the repository root. Uses Node's built-in test runner, with no dependencies.
 
-The suite imports the internal module directly and exercises `DrakonText.parse` and `DrakonText.toDrakonwidget`: optional wrappers, inline question jumps and their diagnostics, compatibility with indented outcomes, default transitions, explicit jumps, empty branches, disconnected and reachable cycles, partial question/case outcomes, loop exits, and the guided walkthroughs. It also checks that the browser script loads without a DOM and matches the Node module.
+The suite imports the module directly and exercises `DrakonText.parse` and `DrakonText.toDrakonwidget`: optional wrappers, inline question jumps and their diagnostics, compatibility with indented outcomes, default transitions, explicit jumps, empty branches, disconnected and reachable cycles, partial question/case outcomes, loop exits, and the guided walkthroughs. It also checks that the browser script loads without a DOM and matches the Node module.
 
 The styling suite checks retained definitions and references, precedence, declaration ordering, suffix combinations, quoting, diagnostics, generated items, unchanged flow/layout and browser/CommonJS parity.
 
