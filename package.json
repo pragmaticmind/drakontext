@@ -12,6 +12,14 @@
   ],
   "license": "Unlicense",
   "author": "tixel",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pragmaticmind/drakontext.git"
+  },
+  "homepage": "https://github.com/pragmaticmind/drakontext#readme",
+  "bugs": {
+    "url": "https://github.com/pragmaticmind/drakontext/issues"
+  },
   "main": "./src/drakon-text.js",
   "types": "./src/drakon-text.d.ts",
   "exports": {
