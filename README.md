@@ -1,4 +1,4 @@
-# drakon-text: DRAKON Text view
+# drakontext: DRAKON Text view
 
 Text → Model parser for DRAKON Diagrams, plus the live Text view editor prototype. Extracted from `prototypes/text-view-editor/` and `prototypes/text-syntax/` on the `prototype/text-view-syntax` branch of [drakonwidget](https://github.com/pragmaticmind/drakonwidget).
 
@@ -35,7 +35,7 @@ The page is a thin shell over the module:
 
 `src/drakon-text.js` contains the parser, diagnostics, graph helpers and Model → drakonwidget conversion. It has no DOM or renderer dependencies. `src/drakon-text.mjs` is the ESM entry point; `src/drakon-text.d.ts` and `src/drakon-text.d.mts` are the TypeScript declarations (checked by `npm run typecheck`).
 
-The page loads it as a classic script, exposing `DrakonText` without requiring a server or build. Node consumers use `require("drakon-text")`, which returns the same two operations: `parse(text)` and `toDrakonwidget(model)`. Both return data; neither draws or updates the editor. Syntax and Model behavior are unchanged by the extraction.
+The page loads it as a classic script, exposing `DrakonText` without requiring a server or build. Node consumers use `require("drakontext")`, which returns the same two operations: `parse(text)` and `toDrakonwidget(model)`. Both return data; neither draws or updates the editor. Syntax and Model behavior are unchanged by the extraction.
 
 ## Syntax tested
 

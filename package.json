@@ -1,5 +1,5 @@
 {
-  "name": "drakon-text",
+  "name": "drakontext",
   "version": "0.1.0",
   "description": "Parse an indented text outline into a DRAKON Diagram Model, with line-specific diagnostics and drakonwidget conversion",
   "keywords": [

@@ -1,5 +1,5 @@
 // Compile-only check of the CommonJS typings (run with `npm run typecheck`).
-import DrakonText = require("drakon-text");
+import DrakonText = require("drakontext");
 
 const result = DrakonText.parse("primitive Example\n  Do work");
 const diagnostics: DrakonText.Diagnostic[] = result.diagnostics;

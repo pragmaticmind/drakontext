@@ -1,5 +1,5 @@
 // Compile-only check of the ESM typings (run with `npm run typecheck`).
-import DrakonText, { parse, toDrakonwidget, type Model, type Icon, type ParseResult } from "drakon-text";
+import DrakonText, { parse, toDrakonwidget, type Model, type Icon, type ParseResult } from "drakontext";
 
 const result: ParseResult = parse("silhouette Example\n  branch A\n    Do work");
 if (result.model !== null) {
